@@ -31,16 +31,6 @@ ADP transforms casual ARAM games into strategic draft experiences with:
 - **Live Drafting:** Real-time pick/ban phases with turn timers
 - **Champion Pool:** Browse and select from League of Legends champions
 - **Team Management:** 2-team draft with spectator mode
-- **Responsive Design:** Mobile-friendly interface
-- **Error Handling:** Robust connection retry logic
-
-## Architecture
-
-```text
-Frontend (Next.js) ←→ Backend (Node.js) ←→ Database (Supabase)
-     ↓                    ↓
-Socket.IO Client    Socket.IO Server
-```
 
 ## Screenshots
 
