@@ -4,7 +4,6 @@ import useCurrentHero from '@/app/hooks/useCurrentHero';
 import useSocket from '@/app/hooks/useSocket';
 import useTeams from '@/app/hooks/useTeams';
 import defaultTransition from '@/app/lib/animationConfig';
-import { supabase } from '@/app/lib/supabase/client';
 import useRoomStore from '@/app/stores/roomStore';
 import useTeamStore from '@/app/stores/teamStore';
 import { AnimatePresence, motion } from 'framer-motion';
@@ -21,44 +20,16 @@ const ConfirmButton: React.FC = () => {
   const { currentTeam } = useTeams();
   const currentHero = useCurrentHero();
 
-  const handleConfirmSelection = useCallback(async () => {
+  const handleConfirmSelection = useCallback(() => {
     if (!currentTeam?.can_select || !room) {
       console.log('Cannot select: team not ready or room not available');
       return;
     }
-    
-    try {
-      console.log(`Confirming selection for room ${room.id}, team ${currentTeam.id}`);
-      
-      // Update team state in database first
-      const { data, error } = await supabase
-        .from('teams')
-        .update({ can_select: false })
-        .eq('id', currentTeam.id)
-        .select('*');
-        
-      if (error) {
-        console.error('Database update error:', error);
-        throw error;
-      }
-      
-      if (data) {
-        console.log('Team updated successfully, emitting SELECT_CHAMPION event');
-        socket?.emit('SELECT_CHAMPION', { roomid: room.id });
-      }
-    } catch (error) {
-      console.error('Error confirming selection:', error);
-      
-      // Reset team state on error
-      try {
-        await supabase
-          .from('teams')
-          .update({ can_select: true })
-          .eq('id', currentTeam.id);
-      } catch (resetError) {
-        console.error('Error resetting team state:', resetError);
-      }
-    }
+
+    socket.emit('SELECT_CHAMPION', {
+      roomid: room.id,
+      teamid: currentTeam.id,
+    });
   }, [currentTeam, room, socket]);
 
   const debouncedHandleConfirmSelection = useMemo(
@@ -70,7 +41,7 @@ const ConfirmButton: React.FC = () => {
     [handleConfirmSelection]
   );
 
-  if (isLoading || !socket) return null;
+  if (isLoading) return null;
 
   if (isSpectator) {
     return (

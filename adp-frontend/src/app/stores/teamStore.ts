@@ -1,9 +1,9 @@
-import { supabase } from '@/app/lib/supabase/client';
-import { Database } from '@/app/types/supabase';
-import { RealtimePostgresUpdatePayload } from '@supabase/supabase-js';
+import { ApiError, getJson } from '@/app/lib/api';
+import { getSocket } from '@/app/lib/socket';
+import { Hero, Team } from '@/app/types/models';
 import { create } from 'zustand';
 
-type Team = Database['public']['Tables']['teams']['Row'];
+type DraftColumn = 'heroes_ban' | 'heroes_selected';
 
 interface TeamState {
   teams: Team[];
@@ -16,74 +16,41 @@ interface TeamState {
   fetchTeams: (roomID: number) => Promise<void>;
   setCurrentTeamID: (teamID: number) => Promise<void>;
   setIsSpectator: (isSpectator: boolean) => void;
-  updateTeam: (teamID: number, updates: Partial<Team>) => Promise<void>;
+  stageChampion: (team: Team, column: DraftColumn, hero: Hero) => void;
   unsubscribe: () => void;
   setCurrentSelection: (heroID: string | null) => void;
 }
 
 const useTeamStore = create<TeamState>((set) => {
-  let subscriptions: Record<string, () => void> = {};
+  let unsubscribe: (() => void) | null = null;
 
-  const handleTeamUpdate = (payload: RealtimePostgresUpdatePayload<Team>) => {
+  const mergeTeam = (updated: Team) =>
     set((state) => ({
       teams: state.teams.map((team) =>
-        team.id === payload.new.id ? { ...team, ...payload.new } : team
+        team.id === updated.id ? { ...team, ...updated } : team
       ),
     }));
-  };
 
-  const subscribeToTeams = async (teams: Team[]): Promise<void> => {
-    const MAX_RETRIES = 3;
-    const RETRY_DELAY = 5000; // 5 seconds
+  const subscribeToTeams = (roomID: number) => {
+    unsubscribe?.();
+    const socket = getSocket();
 
-    const subscribeWithRetry = async (
-      team: Team,
-      retries = 0
-    ): Promise<void> => {
-      try {
-        return new Promise((resolve, reject) => {
-          const channel = supabase
-            .channel(team.id.toString())
-            .on(
-              'postgres_changes',
-              {
-                event: 'UPDATE',
-                schema: 'public',
-                table: 'teams',
-                filter: `id=eq.${team.id}`,
-              },
-              handleTeamUpdate
-            )
-            .subscribe((status, err) => {
-              if (err) {
-                console.error(
-                  `.subscribe - err TEAM (attempt ${retries + 1}):`,
-                  err
-                );
-                if (retries < MAX_RETRIES) {
-                  setTimeout(
-                    () => subscribeWithRetry(team, retries + 1),
-                    RETRY_DELAY
-                  );
-                } else {
-                  reject(err);
-                }
-              } else {
-                subscriptions[team.id] = () => channel.unsubscribe();
-                resolve();
-              }
-            });
-        });
-      } catch (error) {
-        console.error(
-          `Failed to subscribe to team ${team.id} after ${MAX_RETRIES} attempts:`,
-          error
-        );
-        throw error;
-      }
+    const handleTeamUpdate = (team: Team) => {
+      if (team.room_id === roomID) mergeTeam(team);
     };
+    // Updates broadcast while the socket was down are lost, so resync on every
+    // (re)connect.
+    const handleReconnect = () =>
+      getJson<Team[]>(`/api/rooms/${roomID}/teams`)
+        .then((teams) => set({ teams }))
+        .catch((error) => console.error('Error resyncing teams:', error));
 
-    await Promise.all(teams.map((team) => subscribeWithRetry(team)));
+    socket.on('TEAM_UPDATE', handleTeamUpdate);
+    socket.on('connect', handleReconnect);
+    unsubscribe = () => {
+      socket.off('TEAM_UPDATE', handleTeamUpdate);
+      socket.off('connect', handleReconnect);
+    };
   };
 
   return {
@@ -98,15 +65,10 @@ const useTeamStore = create<TeamState>((set) => {
     fetchTeams: async (roomID) => {
       set({ isLoading: true, error: null, notFoundError: null });
       try {
-        const { data: teams, error } = await supabase
-          .from('teams')
-          .select('*')
-          .eq('room_id', roomID);
+        const teams = await getJson<Team[]>(`/api/rooms/${roomID}/teams`);
 
-        if (error) throw error;
-
-        if (teams && teams.length > 0) {
-          await subscribeToTeams(teams);
+        if (teams.length > 0) {
+          subscribeToTeams(roomID);
           set({ teams, isLoading: false, notFoundError: null });
         } else {
           set({ isLoading: false, notFoundError: 'Room or teams not found' });
@@ -123,20 +85,13 @@ const useTeamStore = create<TeamState>((set) => {
     setCurrentTeamID: async (teamID) => {
       set({ isLoading: true, error: null });
       try {
-        const { data, error } = await supabase
-          .from('teams')
-          .select('*')
-          .eq('id', teamID)
-          .single();
-
-        if (error) throw error;
-
-        if (data) {
-          set({ currentTeamID: data.id, isLoading: false });
-        } else {
-          set({ isLoading: false, notFoundError: 'Team not found' });
-        }
+        const team = await getJson<Team>(`/api/teams/${teamID}`);
+        set({ currentTeamID: team.id, isLoading: false });
       } catch (error) {
+        if (error instanceof ApiError && error.status === 404) {
+          set({ isLoading: false, notFoundError: 'Team not found' });
+          return;
+        }
         set({
           error:
             error instanceof Error
@@ -149,33 +104,26 @@ const useTeamStore = create<TeamState>((set) => {
 
     setIsSpectator: (isSpectator) => set({ isSpectator }),
 
-    updateTeam: async (teamID, updates: Partial<Team>) => {
-      try {
-        const { data, error } = await supabase
-          .from('teams')
-          .update(updates)
-          .eq('id', teamID)
-          .select('*')
-          .single();
+    stageChampion: (team, column, hero) => {
+      const slot = team[column].findIndex((item) => !item.selected);
+      if (slot === -1 || !hero.id) return;
 
-        if (error) throw error;
-
-        if (data && data.is_turn) {
-          handleTeamUpdate({
-            new: { id: teamID, ...updates } as Team,
-          } as RealtimePostgresUpdatePayload<Team>);
-        }
-      } catch (error) {
-        set({
-          error:
-            error instanceof Error ? error : new Error('Error updating team'),
-        });
-      }
+      mergeTeam({
+        ...team,
+        [column]: team[column].map((item, index) =>
+          index === slot ? { ...hero, selected: false } : item
+        ),
+      });
+      getSocket().emit('STAGE_CHAMPION', {
+        roomid: team.room_id,
+        teamid: team.id,
+        heroId: hero.id,
+      });
     },
 
     unsubscribe: () => {
-      Object.values(subscriptions).forEach((unsubscribe) => unsubscribe());
-      subscriptions = {};
+      unsubscribe?.();
+      unsubscribe = null;
     },
 
     setCurrentSelection: (heroID: string | null) =>

@@ -1,12 +1,10 @@
 import ExtendedImage from '@/app/components/common/ExtendedImage';
 import defaultTransition from '@/app/lib/animationConfig';
-import { Database } from '@/app/types/supabase';
+import { Hero } from '@/app/types/models';
 import clsx from 'clsx';
 import { AnimatePresence, motion } from 'framer-motion';
 import React from 'react';
 import { BorderAnimation } from './BorderAnimation';
-
-type Hero = Database['public']['CompositeTypes']['hero'];
 
 interface HeroSlotProps {
   hero: Hero;

@@ -4,13 +4,11 @@ import useTeams from '@/app/hooks/useTeams';
 import defaultTransition from '@/app/lib/animationConfig';
 import useRoomStore from '@/app/stores/roomStore';
 import useTeamStore from '@/app/stores/teamStore';
-import { Database } from '@/app/types/supabase';
+import { Hero } from '@/app/types/models';
 import clsx from 'clsx';
 import { AnimatePresence, motion } from 'framer-motion';
 import debounce from 'lodash/debounce';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-
-type Hero = Database['public']['CompositeTypes']['hero'];
 
 const DEBOUNCE_TIME = 50; // ms
 
@@ -42,7 +40,7 @@ const BorderAnimation: React.FC<{
 const ChampionsPool = React.memo(({ className }: { className?: string }) => {
   const { room } = useRoomStore();
   const { currentTeam } = useTeams();
-  const { updateTeam, isSpectator } = useTeamStore();
+  const { stageChampion, isSpectator } = useTeamStore();
   const currentHero = useCurrentHero();
   const canInteract =
     !isSpectator &&
@@ -86,23 +84,13 @@ const ChampionsPool = React.memo(({ className }: { className?: string }) => {
     () =>
       debounce((hero: Hero) => {
         if (!canInteract) return;
-        const updateArray =
-          room.status === 'ban' ? 'heroes_ban' : 'heroes_selected';
-        const currentArray = currentTeam[updateArray] as Hero[];
-
-        const firstEmptyIndex = currentArray.findIndex(
-          (item) => !item.selected
+        stageChampion(
+          currentTeam,
+          room.status === 'ban' ? 'heroes_ban' : 'heroes_selected',
+          hero
         );
-        if (firstEmptyIndex !== -1) {
-          const updatedArray = [...currentArray];
-          updatedArray[firstEmptyIndex] = { ...hero, selected: false };
-
-          updateTeam(currentTeam.id, {
-            [updateArray]: updatedArray,
-          });
-        }
       }, DEBOUNCE_TIME),
-    [canInteract, currentTeam, updateTeam, room.status]
+    [canInteract, currentTeam, stageChampion, room.status]
   );
 
   return (

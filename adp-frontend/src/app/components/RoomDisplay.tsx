@@ -7,14 +7,12 @@ import {
   TooltipTrigger,
 } from '@/app/components/ui/tooltip';
 import defaultTransition from '@/app/lib/animationConfig';
-import { Database } from '@/app/types/supabase';
+import { Room } from '@/app/types/models';
 import clsx from 'clsx';
 import { AnimatePresence, motion } from 'framer-motion';
 import { CheckIcon, CopyIcon, X } from 'lucide-react';
 import Link from 'next/link';
 import React, { useCallback, useState } from 'react';
-
-type Room = Database['public']['Tables']['rooms']['Row'];
 
 type TeamType = 'blue' | 'red' | 'spectator';
 

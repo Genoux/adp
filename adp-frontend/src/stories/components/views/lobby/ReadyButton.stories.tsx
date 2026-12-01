@@ -1,19 +1,7 @@
 import ReadyButton from '@/app/components/views/lobby/ReadyButton';
-import { Json } from '@/app/types/supabase'; // Adjust this import path as needed
+import { Team } from '@/app/types/models';
 import { Meta, StoryFn } from '@storybook/react';
 import React from 'react';
-
-type Team = {
-  can_select: boolean;
-  color: string;
-  heroes_ban: Json;
-  heroes_selected: Json;
-  id: number;
-  is_turn: boolean;
-  name: string;
-  ready: boolean;
-  room_id: number | null;
-};
 
 export default {
   title: 'Components/Lobby/ReadyButton',
@@ -31,8 +19,8 @@ const Template: StoryFn<typeof ReadyButton> = (args) => (
 const createMockTeam = (overrides: Partial<Team> = {}): Team => ({
   can_select: false,
   color: 'blue',
-  heroes_ban: null,
-  heroes_selected: null,
+  heroes_ban: [],
+  heroes_selected: [],
   id: 1,
   is_turn: false,
   name: 'Team Name',

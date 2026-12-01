@@ -1,9 +1,7 @@
 import useTeams from '@/app/hooks/useTeams';
 import useRoomStore from '@/app/stores/roomStore';
-import { Database } from '@/app/types/supabase';
+import { Hero } from '@/app/types/models';
 import { useMemo } from 'react';
-
-type Hero = Database['public']['CompositeTypes']['hero'];
 
 const useCurrentHero = () => {
   const { turnTeam } = useTeams();

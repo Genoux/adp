@@ -6,18 +6,18 @@ import { RoomCreationForm } from '@/app/components/RoomCreationForm';
 import { RoomDisplay } from '@/app/components/RoomDisplay';
 import { useToast } from '@/app/components/ui/use-toast';
 import defaultTransition from '@/app/lib/animationConfig';
-import { Database } from '@/app/types/supabase';
+import { getJson, postJson } from '@/app/lib/api';
+import { Room as RoomRow, Team as TeamRow } from '@/app/types/models';
 import { appVersion } from '@/app/utils/version';
 import { AnimatePresence, motion } from 'framer-motion';
 import Logo from '@/components/Logo';
 import { BedDouble } from 'lucide-react';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 
-type Room = Database['public']['Tables']['rooms']['Row'] & {
+type Room = RoomRow & {
   blue: Team;
   red: Team;
-  heroes_pool: { id: number; name: string; imageUrl: string }[];
 };
 
 type Team = {
@@ -47,18 +47,20 @@ function Home() {
   const [loading, setLoading] = useState(false);
   const { toast } = useToast();
 
+  // The free backend host sleeps when idle and takes up to a minute to boot,
+  // so wake it while the visitor is still typing team names.
+  useEffect(() => {
+    getJson('/health').catch(() => {});
+  }, []);
+
   const createRoom = async (data: TeamsName) => {
     setLoading(true);
     try {
-      const response = await fetch('/api/generateroom/', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data),
-      });
-
-      const { room, blue, red } = await response.json();
-
-      if (room.error) throw new Error(room.error);
+      const { room, blue, red } = await postJson<{
+        room: RoomRow;
+        blue: TeamRow;
+        red: TeamRow;
+      }>('/api/rooms', data);
 
       const mappedBlueTeam = mapTeamStructure(blue, 'blue');
       const mappedRedTeam = mapTeamStructure(red, 'red');

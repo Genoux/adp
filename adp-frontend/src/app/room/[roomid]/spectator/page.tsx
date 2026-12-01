@@ -14,13 +14,10 @@ import useTeams from '@/app/hooks/useTeams';
 import defaultTransition from '@/app/lib/animationConfig';
 import useRoomStore from '@/app/stores/roomStore';
 import useTeamStore from '@/app/stores/teamStore';
-import { Database } from '@/app/types/supabase';
 import clsx from 'clsx';
 import { AnimatePresence, motion } from 'framer-motion';
 import { notFound } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
-
-type Room = Database['public']['Tables']['rooms']['Row'];
 
 type RoomProps = {
   params: {

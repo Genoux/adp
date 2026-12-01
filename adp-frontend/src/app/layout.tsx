@@ -9,19 +9,8 @@ import { TanstackProvider } from './TanstackProvider';
 export const metadata = {
   title: 'HAQ - Aram draft pick',
   description: 'Aram draft pick for League of Legends ARAM mode',
-  icons: {
-    icon: [
-      {
-        url: 'https://sdedknsmucuwsvgfxrxs.supabase.co/storage/v1/object/public/Assets/favicon.png',
-        href: 'https://sdedknsmucuwsvgfxrxs.supabase.co/storage/v1/object/public/Assets/favicon.png',
-      },
-    ],
-  },
   openGraph: {
-    images:
-      'https://sdedknsmucuwsvgfxrxs.supabase.co/storage/v1/object/public/Assets/opengraph-image.jpg',
     siteName: 'HAQ - Aram draft pick',
-    url: 'https://draft.tournoishaq.ca/',
   },
 };
 

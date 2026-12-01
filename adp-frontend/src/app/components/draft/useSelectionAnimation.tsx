@@ -1,8 +1,4 @@
-import { Database } from '@/app/types/supabase';
-
-type Team = Database['public']['Tables']['teams']['Row'];
-type Room = Database['public']['Tables']['rooms']['Row'];
-type Hero = Database['public']['CompositeTypes']['hero'];
+import { Hero, Room, Team } from '@/app/types/models';
 
 export const useSelectionAnimation = (
   room: Room | null,

@@ -2,12 +2,9 @@ import ExtendedImage from '@/app/components/common/ExtendedImage';
 import TeamName from '@/app/components/common/TeamName/TeamName';
 import useTeams from '@/app/hooks/useTeams';
 import defaultTransition from '@/app/lib/animationConfig';
-import { Database } from '@/app/types/supabase';
+import { Hero, Team } from '@/app/types/models';
 import { AnimatePresence, motion } from 'framer-motion';
 import { useEffect, useState } from 'react';
-
-type Team = Database['public']['Tables']['teams']['Row'];
-type Hero = Database['public']['CompositeTypes']['hero'];
 
 type HeroDisplayProps = {
   hero: Hero;

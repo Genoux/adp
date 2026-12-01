@@ -4,13 +4,12 @@ import { Button } from '@/app/components/ui/button';
 import { useToast } from '@/app/components/ui/use-toast';
 import useSocket from '@/app/hooks/useSocket';
 import defaultTransition from '@/app/lib/animationConfig';
-import { supabase } from '@/app/lib/supabase/client';
-import { Database } from '@/app/types/supabase';
+import { Team } from '@/app/types/models';
 import clsx from 'clsx';
 import { motion } from 'framer-motion';
 import React, { useCallback, useState } from 'react';
 
-type Team = Database['public']['Tables']['teams']['Row'];
+const READY_ACK_TIMEOUT_MS = 10_000;
 
 type ReadyButtonProps = {
   currentTeam: Team;
@@ -25,39 +24,25 @@ const ReadyButton: React.FC<ReadyButtonProps> = ({
   const { socket } = useSocket();
   const { toast } = useToast();
 
-  const handleReadyClick = useCallback(async () => {
+  const handleReadyClick = useCallback(() => {
     setClicked(true);
 
-    if (!currentTeam || currentTeam.id === undefined) {
-      throw new Error('Current team or team ID is undefined');
-    }
-
-    try {
-      const { data, error } = await supabase
-        .from('teams')
-        .update({ ready: true })
-        .eq('id', currentTeam.id)
-        .select('*')
-        .single();
-
-      if (data && !error) {
-        socket!.emit('TEAM_READY', {
-          roomid: data.room_id,
-          teamid: currentTeam.id,
-        });
-        return;
-      }
-
-      throw new Error('Error setting ready phase', (error as any).message);
-    } catch (error) {
-      toast({
-        title: 'Erreur (code: 500)',
-        description:
-          'Une erreur est survenue lors de la confirmation, veuillez réessayer plus tard ou contacter un administrateur',
-        variant: 'destructive',
-      });
-      setClicked(false);
-    }
+    socket
+      .timeout(READY_ACK_TIMEOUT_MS)
+      .emit(
+        'TEAM_READY',
+        { roomid: currentTeam.room_id, teamid: currentTeam.id },
+        (timeoutError: Error | null, result?: { ok: boolean }) => {
+          if (!timeoutError && result?.ok) return;
+          toast({
+            title: 'Erreur (code: 500)',
+            description:
+              'Une erreur est survenue lors de la confirmation, veuillez réessayer plus tard ou contacter un administrateur',
+            variant: 'destructive',
+          });
+          setClicked(false);
+        }
+      );
   }, [currentTeam, socket, toast]);
 
   if (currentTeam.ready && !otherTeam.ready) {

@@ -1,9 +1,7 @@
-import { supabase } from '@/app/lib/supabase/client';
-import { Database } from '@/app/types/supabase';
-import { RealtimePostgresUpdatePayload } from '@supabase/supabase-js';
+import { getJson } from '@/app/lib/api';
+import { getSocket } from '@/app/lib/socket';
+import { Room } from '@/app/types/models';
 import { create } from 'zustand';
-
-type Room = Database['public']['Tables']['rooms']['Row'];
 
 type RoomState = {
   room: Room | null;
@@ -16,58 +14,26 @@ type RoomState = {
 const useRoomStore = create<RoomState>((set) => {
   let unsubscribe: (() => void) | null = null;
 
-  function handleRoomUpdate(payload: RealtimePostgresUpdatePayload<Room>) {
-    const updatedRoom: Room = payload.new;
-    set({ room: updatedRoom });
-  }
+  const subscribeToRoom = (roomID: number) => {
+    unsubscribe?.();
+    const socket = getSocket();
 
-  const subscribeToRoom = async (roomID: number): Promise<void> => {
-    const MAX_RETRIES = 3;
-    const RETRY_DELAY = 5000; // 5 seconds
-    const subscribeWithRetry = async (retries = 0): Promise<void> => {
-      try {
-        return new Promise((resolve, reject) => {
-          const channel = supabase
-            .channel(JSON.stringify(roomID))
-            .on(
-              'postgres_changes',
-              {
-                event: 'UPDATE',
-                schema: 'public',
-                table: 'rooms',
-                filter: `id=eq.${roomID}`,
-              },
-              handleRoomUpdate
-            )
-            .subscribe((status, err) => {
-              if (err) {
-                console.error(
-                  `.subscribe - err ROOM (attempt ${retries + 1}):`,
-                  err
-                );
-                if (retries < MAX_RETRIES) {
-                  setTimeout(
-                    () => subscribeWithRetry(retries + 1),
-                    RETRY_DELAY
-                  );
-                } else {
-                  reject(err);
-                }
-              } else {
-                unsubscribe = () => channel.unsubscribe();
-                resolve();
-              }
-            });
-        });
-      } catch (error) {
-        console.error(
-          `Failed to subscribe to room ${roomID} after ${MAX_RETRIES} attempts:`,
-          error
-        );
-        throw error;
-      }
+    const handleRoomUpdate = (room: Room) => {
+      if (room.id === roomID) set({ room });
     };
-    return subscribeWithRetry();
+    // Updates broadcast while the socket was down are lost, so resync on every
+    // (re)connect.
+    const handleReconnect = () =>
+      getJson<Room>(`/api/rooms/${roomID}`)
+        .then((room) => set({ room }))
+        .catch((error) => console.error('Error resyncing room:', error));
+
+    socket.on('ROOM_UPDATE', handleRoomUpdate);
+    socket.on('connect', handleReconnect);
+    unsubscribe = () => {
+      socket.off('ROOM_UPDATE', handleRoomUpdate);
+      socket.off('connect', handleReconnect);
+    };
   };
 
   return {
@@ -77,14 +43,9 @@ const useRoomStore = create<RoomState>((set) => {
     fetchRoom: async (roomID: number) => {
       set({ isLoading: true, error: null });
       try {
-        const { data, error } = await supabase
-          .from('rooms')
-          .select('*')
-          .eq('id', roomID)
-          .single();
-        if (error) throw error;
-        set({ room: data });
-        await subscribeToRoom(roomID);
+        const room = await getJson<Room>(`/api/rooms/${roomID}`);
+        set({ room });
+        subscribeToRoom(roomID);
         set({ isLoading: false });
       } catch (error) {
         console.error('Error fetching room:', error);
@@ -92,10 +53,8 @@ const useRoomStore = create<RoomState>((set) => {
       }
     },
     unsubscribe: () => {
-      if (unsubscribe) {
-        unsubscribe();
-        unsubscribe = null;
-      }
+      unsubscribe?.();
+      unsubscribe = null;
     },
   };
 });

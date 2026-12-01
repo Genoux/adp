@@ -1,13 +1,10 @@
 import useTeams from '@/app/hooks/useTeams';
 import useRoomStore from '@/app/stores/roomStore';
-import { Database } from '@/app/types/supabase';
+import { Hero, Team } from '@/app/types/models';
 import { motion } from 'framer-motion';
 import React from 'react';
 import { HeroSlot } from './components/HeroSlot';
 import { useSelectionAnimation } from './useSelectionAnimation';
-
-type Team = Database['public']['Tables']['teams']['Row'];
-type Hero = Database['public']['CompositeTypes']['hero'];
 
 const TeamBans: React.FC<{ team: Team }> = ({ team }) => {
   const { room } = useRoomStore();

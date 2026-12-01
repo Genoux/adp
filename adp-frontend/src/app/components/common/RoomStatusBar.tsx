@@ -4,11 +4,9 @@ import TeamName from '@/app/components/common/TeamName/TeamName';
 import useTeams from '@/app/hooks/useTeams';
 import defaultTransition from '@/app/lib/animationConfig';
 import useRoomStore from '@/app/stores/roomStore';
-import { Database } from '@/app/types/supabase';
+import { Team } from '@/app/types/models';
 import { motion } from 'framer-motion';
 import React from 'react';
-
-type Team = Database['public']['Tables']['teams']['Row'];
 
 interface TeamIndicatorProps {
   team: Team;

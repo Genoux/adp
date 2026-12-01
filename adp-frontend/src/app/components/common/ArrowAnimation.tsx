@@ -17,7 +17,7 @@ const ArrowAnimation: React.FC<ArrowAnimationProps> = ({
     throw new Error('Room is not initialized');
   }
 
-  const [visibleRoomStatus, setVisibleRoomStatus] = useState(room.status);
+  const [visibleRoomStatus, setVisibleRoomStatus] = useState<string>(room.status);
   const arrows = [0, 1, 2];
 
   useEffect(() => {

@@ -1,12 +1,10 @@
 import AnimatedDot from '@/app/components/common/AnimatedDot'; // Make sure this path is correct
 import defaultTransition from '@/app/lib/animationConfig';
-import { Database } from '@/app/types/supabase';
+import { Team } from '@/app/types/models';
 import clsx from 'clsx';
 import { motion } from 'framer-motion';
 import { CheckIcon } from 'lucide-react';
 import React from 'react';
-
-type Team = Database['public']['Tables']['teams']['Row'];
 
 type TeamDisplayProps = {
   team: Team;

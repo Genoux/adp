@@ -14,15 +14,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/app/components/ui/select';
-import { supabase } from '@/app/lib/supabase/client';
-import { Database } from '@/app/types/supabase'; // Adjust this import path as needed
+import { getJson } from '@/app/lib/api';
+import { Registration } from '@/app/types/models';
 import { zodResolver } from '@hookform/resolvers/zod';
 import React, { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
-
-// Define types using the generated Supabase types
-type Team = Database['public']['Tables']['registrations']['Row'];
 
 const FormSchema = z.object({
   blueTeamName: z.string({
@@ -38,7 +35,7 @@ interface FormSelectProps {
 }
 
 export function InputSelect({ submit }: FormSelectProps) {
-  const [teams, setTeams] = useState<Team[]>([]);
+  const [teams, setTeams] = useState<Registration[]>([]);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const form = useForm<z.infer<typeof FormSchema>>({
     resolver: zodResolver(FormSchema),
@@ -54,17 +51,12 @@ export function InputSelect({ submit }: FormSelectProps) {
   const redTeamName = watch('redTeamName');
 
   useEffect(() => {
-    async function fetchTeams() {
-      const { data, error } = await supabase.from('registrations').select('*');
-
-      if (error) {
+    getJson<Registration[]>('/api/registrations')
+      .then(setTeams)
+      .catch((error) => {
         console.error('Failed to fetch teams:', error);
         setErrorMessage('Failed to fetch teams. Please try again.');
-      } else if (data) {
-        setTeams(data);
-      }
-    }
-    fetchTeams();
+      });
   }, []);
 
   function onSubmit(data: z.infer<typeof FormSchema>) {
