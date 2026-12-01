@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: adp-backend
+    runtime: docker
+    plan: free
+    region: virginia
+    rootDir: adp-backend
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        sync: false
+      - key: FRONTEND_URL
+        value: https://haq-draft.vercel.app,https://aram-draft-pick-john-barrys-projects.vercel.app
