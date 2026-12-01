@@ -19,9 +19,9 @@ ADP transforms casual ARAM games into strategic draft experiences with:
 ## Tech Stack
 
 - **Frontend:** Next.js 14, TypeScript, Tailwind CSS
-- **Backend:** Node.js, Express, Socket.IO
-- **Database:** Supabase (PostgreSQL)
-- **Deployment:** Vercel (frontend), Fly.io (backend)
+- **Backend:** Node.js, Express, Socket.IO ([`adp-backend`](../adp-backend))
+- **Database:** PostgreSQL (Neon)
+- **Deployment:** Vercel (frontend), Render (backend)
 - **State Management:** Zustand
 - **Real-time:** Socket.IO WebSocket connections
 

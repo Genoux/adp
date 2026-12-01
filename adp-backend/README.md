@@ -18,7 +18,7 @@ Designed a state machine handling complex game flows: Waiting → Planning → D
 
 ### Database Integration
 
-Integrated Supabase (PostgreSQL) with real-time subscriptions, implementing transaction wrappers for atomic operations and handling concurrent database updates.
+The backend is the only writer to PostgreSQL. Every committed change is broadcast to the room over Socket.io, and turn hand-offs run inside database transactions so clients never see a half-applied turn.
 
 ## Technical Implementation
 
@@ -27,7 +27,7 @@ Integrated Supabase (PostgreSQL) with real-time subscriptions, implementing tran
 - **Node.js + TypeScript** - Type-safe backend development
 - **Express.js** - REST API framework
 - **Socket.io** - Real-time bidirectional communication
-- **Supabase** - PostgreSQL database with real-time features
+- **PostgreSQL (Neon)** - Persistent room and team state via `pg`
 - **EJS** - Server-side templating for admin interfaces
 
 ### Key Features
