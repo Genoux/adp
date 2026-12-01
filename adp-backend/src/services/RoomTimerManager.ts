@@ -1,15 +1,11 @@
-import { RealtimePostgresChangesPayload } from '@supabase/supabase-js';
 import { Timer } from 'easytimer.js';
 import { Server } from 'socket.io';
-import supabaseQuery from '../helpers/supabaseQuery';
-import supabase from '../supabase';
-import { Database } from '../types/supabase';
-import finishTurn from '../utils/actions/finishTurn';
-import { setDraftPhase } from '../utils/handlers/phaseHandler';
 import RoomLogger from '../helpers/logger';
-
-type RoomPayload = RealtimePostgresChangesPayload<Room>;
-type Room = Database['public']['Tables']['rooms']['Row'];
+import { changes, Change, store } from '../store';
+import { Room } from '../types/models';
+import finishTurn from '../utils/actions/finishTurn';
+import { LAST_CYCLE } from '../utils/handlers/draftHandler';
+import { setDraftPhase } from '../utils/handlers/phaseHandler';
 
 interface RoomState {
   countdownTimer: Timer;
@@ -76,11 +72,7 @@ class RoomTimerManager {
   public async initializeAllRoomTimers(): Promise<void> {
     this.logger.system('Initializing all room timers...');
     
-    const rooms = await supabaseQuery<Room[]>(
-      'rooms',
-      (q) => q.select('*'),
-      'Error fetching all rooms in initializeAllRoomTimers'
-    );
+    const rooms = await store.getAllRooms();
 
     if (rooms?.length) {
       this.logger.system(`Found ${rooms.length} rooms to initialize`);
@@ -97,35 +89,25 @@ class RoomTimerManager {
   }
 
   public subscribeToRoomChanges(): void {
-    this.logger.system('Setting up Supabase room changes subscription');
-    
-    supabase
-      .channel('room_changes')
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'rooms',
-        },
-        (payload: RoomPayload) => {
-          const room = payload.new as Room;
-          if (payload.eventType === 'INSERT') {
-            this.logger.info(room.id, 'New room created');
-            this.initializeRoomTimer(room);
-          } else if (payload.eventType === 'UPDATE') {
-            this.logger.info(room.id, `Room updated: ${room.status}`);
-            this.handleRoomStatusChange(room);
-          } else if (payload.eventType === 'DELETE') {
-            this.logger.info(payload.old.id as number, 'Room deleted');
-            this.deleteTimer(payload.old.id as number);
-          }
-          this.emitTimerUpdate();
-        }
-      )
-      .subscribe((status) => {
-        this.logger.system(`Supabase subscription status: ${status}`);
-      });
+    changes.on('change', (change: Change) => {
+      switch (change.type) {
+        case 'roomCreated':
+          this.logger.info(change.room.id, 'New room created');
+          this.initializeRoomTimer(change.room);
+          break;
+        case 'roomUpdated':
+          if (!change.phaseChanged) return;
+          this.logger.info(change.room.id, `Room updated: ${change.room.status}`);
+          this.handleRoomStatusChange(change.room);
+          break;
+        case 'roomDeleted':
+          this.deleteTimer(change.roomId);
+          break;
+        default:
+          return;
+      }
+      this.emitTimerUpdate();
+    });
   }
 
   private emitTimerUpdate(): void {
@@ -147,7 +129,11 @@ class RoomTimerManager {
       case 'ban':
       case 'select':
         this.stopLobbyTimer(room.id);
-        this.startTimer(room.id);
+        if (room.cycle > LAST_CYCLE) {
+          this.stopTimer(room.id);
+        } else {
+          this.startTimer(room.id);
+        }
         break;
       default:
         this.stopLobbyTimer(room.id);
@@ -201,7 +187,11 @@ class RoomTimerManager {
       return;
     }
 
-    roomState.targetAchievedTimeout = setTimeout(onTimerTargetAchieved, 2000);
+    roomState.targetAchievedTimeout = setTimeout(() => {
+      onTimerTargetAchieved().catch((error) =>
+        this.logger.error(roomId, 'Timer target handler failed', error)
+      );
+    }, 2000);
   }
 
   public initTimer(roomId: number): void {
@@ -237,6 +227,7 @@ class RoomTimerManager {
     
     const roomState = this.roomStates.get(roomId);
     if (roomState) {
+      roomState.countdownTimerLobby.stop();
       roomState.countdownTimerLobby.start({
         countdown: true,
         startValues: { seconds: Number(process.env.LOBBY_TIME) || 20 },
@@ -250,6 +241,7 @@ class RoomTimerManager {
   public startTimer(roomId: number): void {
     const roomState = this.roomStates.get(roomId);
     if (roomState) {
+      roomState.countdownTimer.stop();
       roomState.countdownTimer.start({
         countdown: true,
         startValues: { seconds: Number(process.env.START_TIME) || 30 },

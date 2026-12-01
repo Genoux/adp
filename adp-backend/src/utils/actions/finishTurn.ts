@@ -1,58 +1,36 @@
 import { getRoomData, getTeamData } from '../../helpers/database';
-import supabaseQuery from '../../helpers/supabaseQuery';
 import RoomTimerManager from '../../services/RoomTimerManager';
-import { Database } from '../../types/supabase';
+import { store } from '../../store';
 import { selectChampion } from '../../utils/actions/selectChampion';
 import { updateTurn } from '../../utils/handlers/draftHandler';
-
-type Hero = Database['public']['CompositeTypes']['hero'];
-type Team = Database['public']['Tables']['teams']['Row'] & {
-  heroes_ban: Hero[];
-  heroes_selected: Hero[];
-};
 
 const finishTurn = async (
   roomID: number,
   roomTimerManager: RoomTimerManager
 ) => {
-  // Cancel any pending timeout first
-  roomTimerManager.cancelTargetAchieved(roomID);
-  
-  // Try to atomically lock the room - if it fails, another operation is in progress
   if (!roomTimerManager.tryLockRoom(roomID)) {
     console.log('Room is locked or being processed, skipping turn finish');
     return;
   }
 
+  // Must happen before the first await: a countdown reaching zero during the
+  // await would schedule an auto-pick that lands on the next team's turn.
+  roomTimerManager.stopTimer(roomID);
+  roomTimerManager.cancelTargetAchieved(roomID);
+
   try {
-    // Disable selection for all teams in this room
-    await supabaseQuery<Team[]>(
-      'teams',
-      (q) => q.update({ can_select: false }).eq('room_id', roomID),
-      'Error updating can_select in endActionTrigger.ts'
-    );
+    await store.updateTeams({ roomId: roomID }, { can_select: false });
 
-    roomTimerManager.stopTimer(roomID);
+    const room = await getRoomData(roomID);
+    const team = await getTeamData(roomID);
 
-    const data = {
-      room: await getRoomData(roomID),
-      team: await getTeamData(roomID),
-    };
-
-    if (!data) {
-      console.log('No active team found');
-      return;
-    }
-
-    const championSelected = await selectChampion(data.room, data.team);
+    const championSelected = await selectChampion(room, team);
     if (championSelected) {
-      await updateTurn(data.room);
+      await updateTurn(room);
     }
-
   } catch (error) {
-    console.error('Error in EndActionTrigger:', (error as Error).message);
+    console.error('Error in finishTurn:', (error as Error).message);
   } finally {
-    // Always unlock the room, even if there was an error
     roomTimerManager.unlockRoom(roomID);
   }
 };

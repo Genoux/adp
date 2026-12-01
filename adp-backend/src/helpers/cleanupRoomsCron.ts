@@ -1,63 +1,28 @@
-import cronstrue from 'cronstrue';
+import { parseExpression } from 'cron-parser';
 import { subHours } from 'date-fns';
 import * as cron from 'node-cron';
-import supabaseQuery from '../helpers/supabaseQuery';
-import RoomTimerManager from '../services/RoomTimerManager';
-import { Database } from '../types/supabase';
-import { parseExpression } from 'cron-parser';
+import { store } from '../store';
 
-const ROOM_AGE_LIMIT = 24;
-
-type Room = Database['public']['Tables']['rooms']['Row'];
+const ROOM_AGE_LIMIT_HOURS = 24;
+const CRON_EXPRESSION = '0 0 * * *';
 
 export async function cleanupOldRooms() {
-  const cutoffTime = subHours(new Date(), ROOM_AGE_LIMIT);
   try {
-    const oldRooms = await supabaseQuery<Room[]>(
-      'rooms',
-      (q) => q.select('id').lt('created_at', cutoffTime.toISOString()),
-      'Error fetching old rooms'
+    const deleted = await store.deleteRoomsCreatedBefore(
+      subHours(new Date(), ROOM_AGE_LIMIT_HOURS)
     );
-
-    if (!oldRooms || oldRooms.length === 0) {
-      console.log('No old rooms to clean up');
-      return;
-    }
-
-    console.log(`Found ${oldRooms.length} old rooms to clean up`);
-
-    for (const room of oldRooms) {
-      try {
-        await supabaseQuery('teams', (q) => q.delete().eq('room_id', room.id), 'Error deleting teams');
-        await supabaseQuery('rooms', (q) => q.delete().eq('id', room.id), 'Error deleting room');
-        console.log(`Deleted room ${room.id} and associated teams from database`);
-      } catch (error) {
-        console.error(`Error cleaning up room ${room.id}:`, error);
-      }
-    }
-
-    console.log('Room cleanup completed');
+    console.log(`Room cleanup completed, deleted ${deleted.length} room(s)`);
   } catch (error) {
     console.error('Error in cleanupOldRooms:', error);
   }
 }
 
-let cronJob: cron.ScheduledTask | null = null;
-
+// The host sleeps when idle, so the nightly run can be skipped; cleaning on
+// boot as well keeps old rooms from piling up.
 export function startRoomCleanupService() {
-  const cronExpression = '0 0 * * *'; // Run at midnight every day
-  cron.schedule(cronExpression, async () => {
-    console.log('Running scheduled room cleanup');
-    await cleanupOldRooms();
-  });
-
-  const interval = parseExpression(cronExpression);
-  console.log(`Room cleanup service started. Next run: ${interval.next().toString()}`);
-}
-
-export function stopRoomCleanupService() {
-  if (cronJob) {
-    cronJob.stop();
-    console.log('Room cleanup service stopped');
-  }
+  cleanupOldRooms();
+  cron.schedule(CRON_EXPRESSION, cleanupOldRooms);
+  console.log(
+    `Room cleanup service started. Next run: ${parseExpression(CRON_EXPRESSION).next().toString()}`
+  );
 }

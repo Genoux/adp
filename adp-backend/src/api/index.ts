@@ -1,16 +1,19 @@
 import { Router } from 'express';
-import actionRoutes from '../routes/action';
-import doneRoutes from '../routes/done';
-import draftRoutes from '../routes/draft';
-import planningRoutes from '../routes/planning';
-import waitingRoutes from '../routes/waiting';
+import phaseRoutes from '../routes/phases';
+import registrationRoutes from '../routes/registrations';
+import roomRoutes from '../routes/rooms';
+import teamRoutes from '../routes/teams';
 
 const router = Router();
 
-router.use('/waiting', waitingRoutes);
-router.use('/planning', planningRoutes);
-router.use('/draft', draftRoutes);
-router.use('/usertrigger', actionRoutes);
-router.use('/done', doneRoutes);
+router.use('/rooms', roomRoutes);
+router.use('/teams', teamRoutes);
+router.use('/registrations', registrationRoutes);
+
+// Manual phase controls back the dev-only keyboard shortcuts in the frontend;
+// exposing them publicly would let anyone skip phases in someone else's room.
+if (process.env.NODE_ENV !== 'production') {
+  router.use('/', phaseRoutes);
+}
 
 export default router;

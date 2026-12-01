@@ -1,73 +1,91 @@
 import { Socket } from 'socket.io';
 import sleep from '../helpers/sleep';
-import supabaseQuery from '../helpers/supabaseQuery';
 import RoomTimerManager from '../services/RoomTimerManager';
-import { Database } from '../types/supabase';
+import { store } from '../store';
+import { Team } from '../types/models';
 import finishTurn from '../utils/actions/finishTurn';
 import { setPlanningPhase } from '../utils/handlers/phaseHandler';
 
-type Team = Database['public']['Tables']['teams']['Row'];
+type TeamPayload = { roomid: number; teamid: number };
+type Ack = (result: { ok: boolean; error?: string }) => void;
 
-// Debounce map to prevent rapid-fire selections
-const debounceMap = new Map<number, number>();
-const DEBOUNCE_DELAY = 1000; // 1 second
+const findTeamInRoom = async ({ roomid, teamid }: TeamPayload) => {
+  if (!Number.isInteger(roomid) || !Number.isInteger(teamid)) return null;
+  const team = await store.getTeam(teamid);
+  return team?.room_id === roomid ? team : null;
+};
+
+const canAct = (team: Team | null): team is Team =>
+  !!team && team.is_turn && team.can_select;
 
 const handleUserEvents = (socket: Socket) => {
   const roomTimerManager = RoomTimerManager.getInstance();
 
-  socket.on('SELECT_CHAMPION', async ({ roomid }: { roomid: number }) => {
-    if (!roomid) {
-      console.log('Invalid roomid received');
-      return;
-    }
+  socket.on('STAGE_CHAMPION', async (payload: TeamPayload & { heroId: string }) => {
+    try {
+      const [team, room] = await Promise.all([
+        findTeamInRoom(payload),
+        store.getRoom(payload.roomid),
+      ]);
+      if (!canAct(team) || !room) return;
+      if (room.status !== 'ban' && room.status !== 'select') return;
 
-    // Debounce rapid selections
-    const now = Date.now();
-    const lastAction = debounceMap.get(roomid) || 0;
-    
-    if (now - lastAction < DEBOUNCE_DELAY) {
-      console.log(`Debouncing SELECT_CHAMPION for room ${roomid}`);
-      return;
-    }
-    
-    debounceMap.set(roomid, now);
+      const hero = room.heroes_pool.find(
+        (candidate) => candidate.id === payload.heroId && !candidate.selected
+      );
+      if (!hero) return;
 
-    // Cancel any pending timeout and process the turn
-    roomTimerManager.cancelTargetAchieved(roomid);
-    await finishTurn(roomid, roomTimerManager);
+      const column = room.status === 'ban' ? 'heroes_ban' : 'heroes_selected';
+      const slot = team[column].findIndex((candidate) => !candidate.selected);
+      if (slot === -1) return;
+
+      const heroes = team[column].map((candidate, index) =>
+        index === slot ? { ...hero, selected: false } : candidate
+      );
+      await store.stageHero(team.id, column, heroes);
+    } catch (error) {
+      console.error('Error in STAGE_CHAMPION:', error);
+    }
   });
 
-  socket.on(
-    'TEAM_READY',
-    async ({ roomid, teamid }: { roomid: number; teamid: string }) => {
-      try {
-        const teams = await supabaseQuery<Team[]>(
-          'teams',
-          (q) => q.select('id, ready').eq('room_id', roomid),
-          'Error fetching teams data in userEvents.ts'
-        );
+  socket.on('SELECT_CHAMPION', async (payload: TeamPayload) => {
+    try {
+      const team = await findTeamInRoom(payload);
+      if (!team || !(await store.claimTurn(team.id))) return;
 
-        console.log(teams);
-        console.log(`Team ${teamid} is ready!`);
-
-        if (teams.every((team: Team) => team.ready)) {
-          await supabaseQuery(
-            'rooms',
-            (q) => q.update({ ready: true }).eq('id', roomid),
-            'Error fetching rooms data'
-          );
-
-          console.log(`Room ${roomid} is ready!`);
-
-          await sleep(1500);
-
-          await setPlanningPhase(roomid);
-        }
-      } catch (error) {
-        console.error('Error in handleTeamReady:', error);
-      }
+      await finishTurn(payload.roomid, roomTimerManager);
+    } catch (error) {
+      console.error('Error in SELECT_CHAMPION:', error);
     }
-  );
+  });
+
+  socket.on('TEAM_READY', async (payload: TeamPayload, ack?: Ack) => {
+    try {
+      const team = await findTeamInRoom(payload);
+      if (!team) {
+        ack?.({ ok: false, error: 'Team not found' });
+        return;
+      }
+
+      await store.updateTeams(
+        { roomId: payload.roomid, id: team.id },
+        { ready: true }
+      );
+      ack?.({ ok: true });
+
+      const teams = await store.getTeams({ roomId: payload.roomid });
+      if (!teams.every(({ ready }) => ready)) return;
+
+      if (!(await store.markRoomReady(payload.roomid))) return;
+
+      console.log(`Room ${payload.roomid} is ready!`);
+      await sleep(1500);
+      await setPlanningPhase(payload.roomid);
+    } catch (error) {
+      console.error('Error in TEAM_READY:', error);
+      ack?.({ ok: false, error: 'Server error' });
+    }
+  });
 };
 
 export default handleUserEvents;

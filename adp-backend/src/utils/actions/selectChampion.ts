@@ -1,16 +1,5 @@
 import { updateDatabase } from '../../helpers/database';
-import { Database } from '../../types/supabase';
-
-type Hero = Database['public']['CompositeTypes']['hero'];
-
-type Room = Database['public']['Tables']['rooms']['Row'] & {
-  heroes_pool: Hero[];
-};
-
-type Team = Database['public']['Tables']['teams']['Row'] & {
-  heroes_ban: Hero[];
-  heroes_selected: Hero[];
-};
+import { Hero, Room, Team } from '../../types/models';
 
 const getRandomUnselectedHero = (heroesPool: Hero[]): Hero | null => {
   const unselectedHeroes = heroesPool.filter((hero) => hero && !hero.selected);

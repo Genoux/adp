@@ -9,8 +9,24 @@ import api from './api';
 import handleRoomEvents from './events/roomEvents';
 import handleUserEvents from './events/userEvents';
 import { startRoomCleanupService } from './helpers/cleanupRoomsCron';
-import RoomTimerManager from './services/RoomTimerManager';
 import RoomLogger from './helpers/logger';
+import RoomTimerManager from './services/RoomTimerManager';
+import { Change, changes } from './store';
+
+const broadcastChange = (io: Server) => (change: Change) => {
+  switch (change.type) {
+    case 'roomUpdated':
+      io.to(String(change.room.id)).emit('ROOM_UPDATE', change.room);
+      break;
+    case 'teamUpdated':
+      io.to(String(change.team.room_id)).emit('TEAM_UPDATE', change.team);
+      break;
+  }
+};
+
+const allowedOrigins = process.env.FRONTEND_URL
+  ? process.env.FRONTEND_URL.split(',').map((origin) => origin.trim())
+  : '*';
 
 export const startServer = () => {
   const logger = RoomLogger.getInstance();
@@ -30,21 +46,11 @@ export const startServer = () => {
 
   app.use(
     cors({
-      origin: '*',
-      methods: 'GET,HEAD,PUT,PATCH,POST,DELETE',
+      origin: allowedOrigins,
+      methods: 'GET,HEAD,POST',
       optionsSuccessStatus: 204,
     })
   );
-
-  app.use((req, res, next) => {
-    res.header('Access-Control-Allow-Origin', '*');
-    res.header('Access-Control-Allow-Methods', 'GET,HEAD,OPTIONS,POST,PUT');
-    res.header(
-      'Access-Control-Allow-Headers',
-      'Origin, X-Requested-With, Content-Type, Accept, Authorization'
-    );
-    next();
-  });
 
   app.use(express.json());
   app.use('/api', api);
@@ -52,13 +58,14 @@ export const startServer = () => {
   const server = createServer(app);
   const io = new Server(server, {
     cors: {
-      origin: process.env.FRONTEND_URL || "*",
+      origin: allowedOrigins,
       methods: ['GET', 'POST'],
-      credentials: true,
     },
   });
 
-  logger.system(`CORS configuration: ${process.env.FRONTEND_URL || "*"}`);
+  logger.system(`CORS configuration: ${allowedOrigins}`);
+
+  changes.on('change', broadcastChange(io));
 
   const roomTimerManager = RoomTimerManager.getInstance();
   roomTimerManager.setIo(io);

@@ -1,106 +1,54 @@
-import supabaseQuery from './supabaseQuery';
-import { Database } from '../types/supabase';
-
-type Room = Database['public']['Tables']['rooms']['Row'];
-type Team = Database['public']['Tables']['teams']['Row'];
+import { transaction } from '../store';
+import { RoomStatus, TeamColor } from '../types/models';
 
 export interface TurnUpdateTransaction {
   roomUpdate: {
     id: number;
-    status: string;
+    status: RoomStatus;
     cycle: number;
   };
   activeTeamUpdate: {
     roomId: number;
-    color: string;
+    color: TeamColor;
     is_turn: boolean;
     can_select: boolean;
   };
   inactiveTeamUpdate: {
     roomId: number;
-    color: string;
+    color: TeamColor;
     is_turn: boolean;
   };
 }
 
-export const executeTurnUpdateTransaction = async (
-  transaction: TurnUpdateTransaction
-): Promise<void> => {
-  const { roomUpdate, activeTeamUpdate, inactiveTeamUpdate } = transaction;
-  
-  try {
-    // Execute all database operations in sequence
-    // In a real implementation, you'd use Supabase's transaction support
-    // For now, we'll do sequential operations with error handling
-    
-    // Update room status and cycle
-    await supabaseQuery<Room[]>(
-      'rooms',
-      (q) => q.update({ 
-        status: roomUpdate.status, 
-        cycle: roomUpdate.cycle 
-      }).eq('id', roomUpdate.id),
-      'Error updating room in transaction'
+export const executeTurnUpdateTransaction = ({
+  roomUpdate,
+  activeTeamUpdate,
+  inactiveTeamUpdate,
+}: TurnUpdateTransaction): Promise<void> =>
+  transaction(async (tx) => {
+    await tx.updateTeams(
+      { roomId: inactiveTeamUpdate.roomId, color: inactiveTeamUpdate.color },
+      { is_turn: inactiveTeamUpdate.is_turn }
     );
-
-    // Update active team
-    await supabaseQuery<Team[]>(
-      'teams',
-      (q) => q.update({ 
-        is_turn: activeTeamUpdate.is_turn, 
-        can_select: activeTeamUpdate.can_select 
-      })
-      .eq('room_id', activeTeamUpdate.roomId)
-      .eq('color', activeTeamUpdate.color),
-      'Error updating active team in transaction'
+    await tx.updateTeams(
+      { roomId: activeTeamUpdate.roomId, color: activeTeamUpdate.color },
+      {
+        is_turn: activeTeamUpdate.is_turn,
+        can_select: activeTeamUpdate.can_select,
+      }
     );
+    await tx.updateRoom(roomUpdate.id, {
+      status: roomUpdate.status,
+      cycle: roomUpdate.cycle,
+    });
+  });
 
-    // Update inactive team
-    await supabaseQuery<Team[]>(
-      'teams',
-      (q) => q.update({ 
-        is_turn: inactiveTeamUpdate.is_turn 
-      })
-      .eq('room_id', inactiveTeamUpdate.roomId)
-      .eq('color', inactiveTeamUpdate.color),
-      'Error updating inactive team in transaction'
-    );
-
-    console.log(`Transaction completed successfully for room ${roomUpdate.id}`);
-  } catch (error) {
-    console.error('Transaction failed:', error);
-    throw error; // Re-throw to let caller handle the error
-  }
-};
-
-export const executePhaseUpdateTransaction = async (
+export const executePhaseUpdateTransaction = (
   roomId: number,
-  newPhase: string,
+  newPhase: RoomStatus,
   ready: boolean = true
-): Promise<void> => {
-  try {
-    // Update room phase
-    await supabaseQuery<Room[]>(
-      'rooms',
-      (q) => q.update({ 
-        status: newPhase,
-        ready: ready 
-      }).eq('id', roomId),
-      'Error updating room phase in transaction'
-    );
-
-    // Update all teams in room
-    await supabaseQuery<Team[]>(
-      'teams',
-      (q) => q.update({ 
-        can_select: false 
-      }).eq('room_id', roomId),
-      'Error updating teams in phase transaction'
-    );
-
-    console.log(`Phase update transaction completed for room ${roomId}`);
-  } catch (error) {
-    console.error('Phase update transaction failed:', error);
-    throw error;
-  }
-};
+): Promise<void> =>
+  transaction(async (tx) => {
+    await tx.updateTeams({ roomId }, { can_select: false });
+    await tx.updateRoom(roomId, { status: newPhase, ready });
+  });

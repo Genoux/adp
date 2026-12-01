@@ -3,6 +3,10 @@
   "version": "1.5.0",
   "description": "Backend for Aram Draft Pick",
   "main": "dist/index.js",
+  "packageManager": "pnpm@10.17.0",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "start": "node -r module-alias/register ./dist/index.js",
     "build": "tsc && npm run copy-views",
@@ -24,7 +28,7 @@
     "@babel/node": "^7.25.0",
     "@babel/preset-env": "^7.25.4",
     "@babel/preset-react": "^7.24.7",
-    "@supabase/supabase-js": "^2.45.3",
+    "@types/node": "^22.5.2",
     "babel-loader": "^9.1.3",
     "chalk": "^4.1.2",
     "cors": "^2.8.5",
@@ -35,13 +39,11 @@
     "easytimer.js": "^4.6.0",
     "ejs": "^3.1.10",
     "express": "^4.19.2",
-    "inspector-gadget": "^1.0.0",
     "module-alias": "^2.2.3",
     "node-cron": "^3.0.3",
-    "pusher": "^5.2.0",
+    "pg": "^8.23.1",
     "socket.io": "^4.7.5",
-    "typescript": "^5.5.4",
-    "@types/node": "^22.5.2"
+    "typescript": "^5.5.4"
   },
   "devDependencies": {
     "@ianvs/prettier-plugin-sort-imports": "^4.3.1",
@@ -53,6 +55,7 @@
     "@types/jest": "^29.5.12",
     "@types/module-alias": "^2.0.4",
     "@types/node-cron": "^3.0.11",
+    "@types/pg": "^8.23.1",
     "@typescript-eslint/eslint-plugin": "^8.4.0",
     "@typescript-eslint/parser": "^8.4.0",
     "eslint": "^8.57.0",

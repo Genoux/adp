@@ -1,11 +1,8 @@
 import { Socket } from 'socket.io';
-import supabaseQuery from '../helpers/supabaseQuery';
-import RoomTimerManager from '../services/RoomTimerManager';
-import { Database } from '../types/supabase';
-import { syncUserTurn } from '../utils/handlers/draftHandler';
 import RoomLogger from '../helpers/logger';
-
-type Room = Database['public']['Tables']['rooms']['Row'];
+import RoomTimerManager from '../services/RoomTimerManager';
+import { store } from '../store';
+import { syncUserTurn } from '../utils/handlers/draftHandler';
 
 const handleRoomEvents = (socket: Socket) => {
   const roomTimerManager = RoomTimerManager.getInstance();
@@ -19,31 +16,16 @@ const handleRoomEvents = (socket: Socket) => {
     }
 
     logger.info(roomid, `User ${socket.id} joined room`);
-    socket.join(JSON.stringify(roomid));
-
-    const roomTimer = roomTimerManager.getTimer(roomid);
-    if (roomTimer) {
-      logger.info(roomid, `Timer ID: ${roomTimer.id}`);
-    }
+    socket.join(String(roomid));
 
     try {
-      const rooms = await supabaseQuery<Room[]>(
-        'rooms',
-        (q) => q.select('*').eq('id', roomid),
-        'Error fetching room data in roomEvents.ts'
-      );
+      const room = await store.getRoom(roomid);
 
-      if (!rooms || rooms.length === 0) {
+      if (!room) {
         logger.warn(roomid, 'Room does not exist. Deleting timer if it exists.');
         roomTimerManager.deleteTimer(roomid);
         socket.emit('error', 'Room not found');
         return;
-      }
-
-      // Handle case where multiple rooms exist with same ID (should not happen, but be defensive)
-      const room = rooms[0];
-      if (rooms.length > 1) {
-        logger.warn(roomid, `Found ${rooms.length} rooms with same ID. Using the first one.`);
       }
 
       socket.emit('message', `Welcome to room ${roomid}`);
